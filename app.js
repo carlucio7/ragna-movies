@@ -648,8 +648,20 @@ pos.push(X,Y,K,X + p,Y,K,X,Y,K - p,X,Y,K - p,X + p,Y,K,X + p,Y,K - p);
 }
 if(pos.length)agua={tipo:A.tipo,onda:A.onda / 5,vel:A.vel,passo:A.passo,anim:A.anim,pos:Float32Array.from(pos)};
 }
+let tinge=null;
+if(L.w===8&&L.h===8){
+const px=new Uint8Array(w*h*3).fill(255),soma=new Map();let tem=false;
+for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+const f=face(cubo(x,y),0);if(f<0||f>=gnd.nF)continue;
+const li=v.getUint16(gnd.faces + f*40 + 34,true);if(li>=L.n)continue;
+let q=soma.get(li);
+if(!q){q=[0,0,0];const o=L.p + li*256 + 64;for(let i=0;i<192;i++)q[i%3]+=b[o + i]/ 64;const m=Math.max(...q);q=q.map((z)=>Math.round(255 - m + z));soma.set(li,q);}
+if(q[0]<254||q[1]<254||q[2]<254){tem=true;px.set(q,(y*w + x)*3);}
+}
+if(tem)tinge={w,h,px};
+}
 const lista=[...malhas.values()].filter((m)=>m.ind.length).map((m)=>({tex:m.tex,n:m.n,verts:m.buf.slice(0,m.n*VERT_BYTES),ind:m.n<65536?Uint16Array.from(m.ind):Uint32Array.from(m.ind)}));
-return{w:w*2,h:h*2,malhas:lista,modelos:copias,luz:{w:LW,h:LH,px:luz},sol:{dir:[D[0],-D[1],-D[2]],amb,dif},agua};
+return{w:w*2,h:h*2,malhas:lista,modelos:copias,tinge,luz:{w:LW,h:LH,px:luz},sol:{dir:[D[0],-D[1],-D[2]],amb,dif,ar:dif.map((d,i)=>1 -(1 - d)*(1 - amb[i]))},agua};
 }
 return{lerBmp,sangra,lerTga,lerSpr,CAMADA_N,lerAct,CHAVE_N,lerStr,lerRsw,lerGnd,lerRsm,montarModelo,VERT_BYTES,MODELO_BYTES,montarMapa};
 };
@@ -764,7 +776,7 @@ virar:{nome:"Virar",quem:"ator",grupo:"Movimento",cor:"mov",visto:SIM,dica:"Muda
 ini:{dir:4,cabeca:0},campos:[c("dir","Corpo","direcao"),c("cabeca","Cabeça","escolha",{de:{0:"Reta",1:"Para a esquerda",2:"Para a direita"}})]},
 sentar:{nome:"Sentar",quem:"ator",grupo:"Movimento",cor:"mov",visto:SIM,so:"pc",dica:"Senta ou levanta.",
 ini:{sim:true},campos:[c("sim","O que faz","escolha",{de:{true:"Senta",false:"Levanta"},bool:true})]},
-deitar:{nome:"Deitar",quem:"ator",grupo:"Movimento",cor:"mov",visto:false,so:"pc",dica:"Fica caído como morto, mas continua vivo, como no Fingir de Morto: fala, faz emoções e levanta quando você quiser.",
+deitar:{nome:"Deitar",quem:"ator",grupo:"Movimento",cor:"mov",visto:SIM,so:"pc",dica:"Fica caído como morto, mas continua vivo, como no Fingir de Morto: fala, faz emoções e levanta quando você quiser.",
 ini:{sim:true},campos:[c("sim","O que faz","escolha",{de:{true:"Deita",false:"Levanta"},bool:true})]},
 deslizar:{nome:"Deslizar",quem:"ator",grupo:"Movimento",cor:"mov",visto:SIM,dica:"Muda de lugar sem andar: recuo, investida, salto ou teleporte curto.",
 ini:{x:0,y:0,modo:"desliza"},campos:[c("x","Até","celula"),c("modo","Jeito","escolha",{de:{desliza:"Desliza rápido",salta:"Salta",aparece:"Aparece lá"}})]},
@@ -803,6 +815,8 @@ montaria:{nome:"Montaria",quem:"ator",grupo:"Aparência",cor:"look",visto:SIM,so
 ini:{tipo:"redea",sim:true},campos:[c("tipo","Qual","escolha",{de:{redea:"Rédeas (montaria da classe)",veiculo:"Robô ou voo da classe"}}),c("sim","O que faz","escolha",{de:{true:"Monta",false:"Desce"},bool:true})]},
 transformar:{nome:"Transformar",quem:"ator",grupo:"Aparência",cor:"look",visto:SIM,dica:"Vira um monstro.",
 ini:{mob:1002,dur:10000},campos:[c("mob","Vira","mob"),c("dur","Dura","ms",{zero:"até o fim da cena"})]},
+tamanho:{nome:"Tamanho",quem:"ator",grupo:"Aparência",cor:"look",visto:SIM,dica:"Fica gigante ou pequeno, de uma vez, até você mandar voltar ao normal.",
+ini:{v:"gigante"},campos:[c("v","Fica","escolha",{de:{gigante:"Gigante",pequeno:"Pequeno",normal:"Normal"}})]},
 aura:{nome:"Aura",quem:"ator",grupo:"Aparência",cor:"look",visto:SIM,so:"pc",dica:"Os efeitos das Pedras Gráficas e dos visuais.",
 ini:{n:188,sim:true},campos:[c("n","Aura","chapeu"),c("sim","O que faz","escolha",{de:{true:"Liga",false:"Desliga"},bool:true})]},
 efeito:{nome:"Efeito",quem:"ator",grupo:"Aparência",cor:"fx",visto:SIM,dica:"Luzes, explosões, curas e outros efeitos do jogo.",
@@ -826,7 +840,7 @@ anuncio:{nome:"Anúncio",quem:"cena",grupo:"Cena",cor:"cena",visto:SIM,dica:"Tex
 ini:{texto:"",tom:"#ffff00"},campos:[c("texto","Texto","longo"),c("tom","Cor","cor")]},
 dialogo:{nome:"Conversa com NPC",quem:"cena",grupo:"Cena",cor:"cena",visto:SIM,dica:"A janela de conversa do jogo, página por página.",
 ini:{npc:"",nome:"",paginas:[""],espera:0},campos:[c("npc","Quem fala","ator",{vazio:"Ninguém em cena"}),c("nome","Nome na janela","texto",{dica:"o mesmo do NPC"}),c("paginas","Páginas","paginas"),c("espera","Tempo por página","ms",{zero:"conforme o texto"})]},
-portal:{nome:"Portal",quem:"cena",grupo:"Cena",cor:"vai",visto:false,dica:"A passagem azul dos mapas. Depois dela, escolha quem entra e para onde vai.",
+portal:{nome:"Portal",quem:"cena",grupo:"Cena",cor:"vai",visto:SIM,dica:"A passagem dos mapas. Depois dela, escolha quem entra e para onde vai.",
 ini:{x:0,y:0,dur:0},campos:[c("x","Onde","celula"),c("dur","Fica","ms",{zero:"até o fim da cena"})]},
 ilustracao:{nome:"Ilustração",quem:"cena",grupo:"Cena",cor:"cena",visto:SIM,dica:"O retrato grande que os NPCs mostram.",
 ini:{arquivo:"kafra_01.bmp",lugar:2,dur:4000},campos:[c("arquivo","Imagem","ilustracao"),c("lugar","Onde","escolha",{de:LUGARES,num:true}),c("dur","Dura","ms")]},
@@ -834,7 +848,7 @@ som:{nome:"Som",quem:"cena",grupo:"Cena",cor:"som",visto:SIM,dica:"Um som do jog
 ini:{arquivo:"levelup.wav"},campos:[c("arquivo","Som","som")]},
 musica:{nome:"Música",quem:"cena",grupo:"Cena",cor:"som",visto:SIM,dica:"Troca a música de fundo.",
 ini:{nome:"01"},campos:[c("nome","Música","musica")]},
-clima:{nome:"Clima",quem:"cena",grupo:"Cena",cor:"cena",visto:SIM,dica:"Neve, pétalas, folhas, névoa, fumaça, luzes. Vale até a troca de cena; dois climas se juntam.",
+clima:{nome:"Clima",quem:"cena",grupo:"Cena",cor:"cena",visto:SIM,dica:"Noite, neve, pétalas, folhas, névoa, fumaça, luzes. Vale até a troca de cena; dois climas se juntam.",
 ini:{n:162},campos:[c("n","Clima","clima")]},
 tiraClima:{nome:"Parar clima",quem:"cena",grupo:"Cena",cor:"cena",visto:SIM,dica:"Tira do ar um clima sem trocar de cena.",
 ini:{n:162},campos:[c("n","Clima","clima")]},
@@ -849,10 +863,12 @@ ini:{dist:300,giro:0,alt:45},campos:[c("dist","Distância","faixa",{min:100,max:
 };
 for(const k in TIPOS)TIPOS[k].id=k;
 const FOGOS={n:297,junto:[297,299,301],assobia:5000,estoura:7300,dura:2900,cada:3000,som:"effect\\폭죽.wav"};
-const CLIMA_VISTO=new Set([162,163,333,233,515,516,592,307,857,297]);
+const NOITE={n:-160,status:160,muda:700,luz:[0.67,0.67,1]};
+const TAMANHOS={normal:{k:1,fx:0},gigante:{k:1.5,fx:423},pequeno:{k:0.5,fx:421}};
+const CLIMA_VISTO=new Set([-160,162,163,333,233,515,516,592,307,857,297]);
 const tiposDe=(quem,ator)=>Object.values(TIPOS).filter((t)=>t.quem===quem&&!t.fora&&
 (!ator||!t.so||t.so===ator.tipo||(t.so==="mob"&&ator.tipo!=="pc")));
-return{CONDICOES,ICONES,NIVEIS,SUMICOS,LUGARES,TIPOS,FOGOS,CLIMA_VISTO,tiposDe};
+return{CONDICOES,ICONES,NIVEIS,SUMICOS,LUGARES,TIPOS,FOGOS,NOITE,TAMANHOS,CLIMA_VISTO,tiposDe};
 })();
 const m_projeto=(()=>{
 const{TIPOS}=m_eventos;
@@ -1482,7 +1498,7 @@ return{DX,DY,direcao,distancia,mapaLivre,lerGat,dentro,anda,altura,celulaLivre,l
 })();
 const m_roteiro=(()=>{
 const P=m_pacotes;
-const{FOGOS,TIPOS,CONDICOES}=m_eventos;
+const{FOGOS,NOITE,TAMANHOS,TIPOS,CONDICOES}=m_eventos;
 const{PECAS,ator:acha,novoEvento}=m_projeto;
 const{caminho,celulaLivre,direcao,distancia,mapaLivre,olharDoMapa,tempoPasso,anda}=m_mapa;
 const RELOGIO_BASE=100000000;
@@ -1503,10 +1519,10 @@ return{...s,golpe:s.golpe||g,bate:s.alvo==="i"||!!s.golpe||!!s.area};
 const camposSkill=(s)=>({dano:s.bate,repete:s.bate,cura:CURAS.has(s.id),chao:s.alvo==="c",area:s.bate&&s.alvo!=="i"});
 const tempoDeLer=(txt)=>1300 + 55*String(txt||"").length;
 const trilhaNova=(a)=>({ator:a,mov:[],pos:[],dir:[],vis:[],vida:[],senta:[],deita:[],anim:[],look:[],opcao:[],mob:[],fala:[],
-emote:[],fx:[],num:[],conj:[],usa:[],status:[],aura:[],placa:[],icone:[],esferas:[],barra:[],hp:[]});
+emote:[],fx:[],num:[],conj:[],usa:[],status:[],aura:[],placa:[],icone:[],esferas:[],barra:[],hp:[],tam:[]});
 function simular(proj,cena,ctx,saida){
 const mapa=ctx.mapa(cena.mapa)||mapaLivre(cena.mapa,400,400);
-const out={mapa,trilhas:new Map(),chao:[],itens:[],cena:[],camera:[],angulo:[],clima:[],fogos:[],dur:new Map(),avisos:[]};
+const out={mapa,trilhas:new Map(),chao:[],itens:[],cena:[],camera:[],angulo:[],clima:[],noite:[],fogos:[],dur:new Map(),avisos:[]};
 const manda=saida||(()=>{});
 const eu=proj.gravador.modo==="ator"?proj.gravador.ator:null;
 const avisa=(e,texto)=>out.avisos.push({cena:cena.id,ev:e?e.id:null,texto});
@@ -1536,7 +1552,7 @@ out.trilhas.set(a.id,tr);
 const st={a,tr,aid,gid:ehEu?EU_GID:a.tipo==="pc"?EU_GID + aid - EU_AID:0,eu:ehEu,x:m.x,y:m.y,dir:m.dir,cab:0,
 sentado:!!m.sentado&&!m.deitado&&a.tipo==="pc",deitado:!!m.deitado&&a.tipo==="pc",visivel:ehEu||!m.fora,vivo:true,andando:null,token:0,passo:a.passo||150,
 look:a.tipo==="pc"?Object.fromEntries(PECAS.map((k)=>[k,a[k]||0])):null,opcao:a.opcao||0,corpo:0,saude:0,
-auras:new Set(a.auras||[]),status:new Map(),hp:a.hp||0,hpMax:a.hp||0,mob:0};
+auras:new Set(a.auras||[]),status:new Map(),hp:a.hp||0,hpMax:a.hp||0,mob:0,tam:(cena.eventos.find((e)=>e.a===a.id&&e.tipo==="tamanho"&&!e.t&&TAMANHOS[e.p.v])||{p:{v:"normal"}}).p.v};
 st.movel=a.tipo!=="npc"||cena.eventos.some((e)=>e.a===a.id&&(e.tipo==="andar"||e.tipo==="deslizar"));
 E.set(a.id,st);
 const T0=-1e9;
@@ -1549,6 +1565,7 @@ tr.deita.push({t:T0,v:st.deitado});
 tr.opcao.push({t:T0,v:st.opcao});
 if(st.look)tr.look.push({t:T0,v:st.look});
 tr.aura.push({t:T0,v:[...st.auras]});
+tr.tam.push({t:T0,v:TAMANHOS[st.tam].k});
 }
 const pc=(st)=>st.a.tipo==="pc";
 const retrato=(st)=>{
@@ -1567,6 +1584,7 @@ if(!st.eu)manda(t,P.unidade(modo,retrato(st)));
 if(pc(st)&&(a.grupo||a.cla||a.cargo))manda(t,P.nomes(st.aid,a.nome,a.grupo,a.cla,a.cargo));
 if(st.auras.size)manda(t,P.efeitoChapeu(st.aid,true,[...st.auras]));
 for(const[id,v]of st.status)manda(t,P.statusLiga(id,st.aid,SEM_FIM,...v));
+if(TAMANHOS[st.tam].fx)manda(t,P.efeito(st.aid,TAMANHOS[st.tam].fx));
 };
 const acertaEu=(t,st)=>{
 if(!saida)return;
@@ -1935,6 +1953,18 @@ else{st.mob=0;manda(fim,P.viraMonstro(st.aid,st.a.classe));}
 });
 return e.p.dur?fim:t + 500;
 },
+tamanho(st,t,e){
+const v=TAMANHOS[e.p.v]?e.p.v:"normal",antes=TAMANHOS[st.tam].fx;
+if(v===st.tam)return t + 300;
+st.tam=v;
+if(antes&&st.visivel){
+t=para(st,t);
+if(st.eu){manda(t,P.tiraEfeito(st.aid,antes));if(TAMANHOS[v].fx)manda(t,P.efeito(st.aid,TAMANHOS[v].fx));}
+else{manda(t,P.some(st.aid,0));mostra(t,st,"parado");}
+}else if(st.visivel)manda(t,P.efeito(st.aid,TAMANHOS[v].fx));
+st.tr.tam.push({t,v:TAMANHOS[v].k});
+return t + 300;
+},
 aura(st,t,e){
 if(e.p.sim)st.auras.add(e.p.n);else st.auras.delete(e.p.n);
 st.tr.aura.push({t,v:[...st.auras]});
@@ -1961,7 +1991,7 @@ const s=ctx.status&&ctx.status.id.get(e.p.efst),v=s?s.v:[1,0,0],fim=e.p.dur?t + 
 for(const q of st.tr.status)if(q.id===id&&q.fim>t)q.fim=t;
 const vez={t,fim,id,nome:s?s.nome:"Status " + id};
 st.status.set(id,v);
-st.tr.status.push(vez);
+st.tr.status.push(vez);if(st.eu&&id===NOITE.status)out.noite.push(vez);
 manda(t,P.statusLiga(id,st.aid,e.p.dur||SEM_FIM,...v));
 if(fim<1e9)depois(fim,()=>{if(vez.fim===fim){st.status.delete(id);manda(fim,P.statusDesliga(id,st.aid));}});
 return e.p.dur?fim:t + 500;
@@ -1990,6 +2020,7 @@ some(st,t,e.p.modo);
 return t + 500;
 },
 };
+const t00=-(ctx.chega||300);
 const CENA={
 anuncio(t,e){
 const txt=String(e.p.texto||"").trim();
@@ -2034,8 +2065,10 @@ return e.p.dur?fim:t + 800;
 som(t,e){out.cena.push({t,fim:t + 1200,tipo:"som",arquivo:e.p.arquivo});manda(t,P.som(e.p.arquivo));return t + 1200;},
 musica(t,e){out.cena.push({t,fim:t + 2500,tipo:"musica",nome:e.p.nome});manda(t,P.musica(e.p.nome));return t + 2000;},
 clima(t,e){
+if(e.p.n===NOITE.n&&!t)t=t00;
 const q=out.clima.find((q)=>q.n===e.p.n&&q.fim>t)||{t,fim:FICA,n:e.p.n};
 if(!out.clima.includes(q))out.clima.push(q);
+if(e.p.n===NOITE.n){if(!out.noite.includes(q))out.noite.push(q);manda(t,P.statusLiga(NOITE.status,EU_AID,SEM_FIM,1,0,0));return Math.max(0,t)+ 1000;}
 if(e.p.n!==FOGOS.n){manda(t,P.efeito(EU_AID,e.p.n));return t + 1000;}
 const solta=(h)=>{if(h>=q.fim)return;fogos(h,e,EU_AID);if(h + FOGOS.cada + FOGOS.estoura<cena.dur)depois(h + FOGOS.cada,()=>solta(h + FOGOS.cada));};
 solta(t);
@@ -2044,7 +2077,7 @@ return t + 1000;
 tiraClima(t,e){
 const q=out.clima.find((q)=>q.n===e.p.n&&q.fim>t);
 if(q)q.fim=t;else avisa(e,"Este clima não está no ar neste momento.");
-manda(t,P.tiraEfeito(EU_AID,e.p.n));return t + 600;
+manda(t,e.p.n===NOITE.n?P.statusDesliga(NOITE.status,EU_AID):P.tiraEfeito(EU_AID,e.p.n));return t + 600;
 },
 itemCai(t,e){
 const id=nItem++,fim=e.p.dur?t + e.p.dur:1e9,i={t,fim,x:e.p.x,y:e.p.y,item:e.p.item,qtd:e.p.qtd,id};
@@ -2106,7 +2139,6 @@ return tt[n];
 },
 camAngulo(t,e){out.angulo.push({t,dist:e.p.dist,giro:e.p.giro,alt:e.p.alt});manda(t,P.camera(e.p.dist,e.p.giro,-e.p.alt));return t + 500;},
 };
-const t00=-(ctx.chega||300);
 if(livre&&saida){
 manda(t00,P.paraEm(EU_AID,cam.x,cam.y));
 manda(t00,P.estado(EU_AID,0,0,OPCAO_SUMIDO));
@@ -2130,8 +2162,10 @@ out.dur.set(e.id,[e.t,Math.max(e.t + 120,fim||e.t + 400)]);
 });
 }
 const eu1=[...E.values()].find((st)=>st.eu);
+if(ctx.segue)depois(cena.dur,()=>{if(out.noite.some((q)=>q.fim>cena.dur))manda(cena.dur,P.statusDesliga(NOITE.status,EU_AID));});
 if(eu1&&ctx.segue)depois(cena.dur,()=>{
 for(const id of eu1.status.keys())manda(cena.dur,P.statusDesliga(id,eu1.aid));
+if(TAMANHOS[eu1.tam].fx)manda(cena.dur,P.tiraEfeito(eu1.aid,TAMANHOS[eu1.tam].fx));
 if(eu1.deitado)manda(cena.dur,P.statusDesliga(ST_MORTO,eu1.aid));
 if(eu1.auras.size)manda(cena.dur,P.efeitoChapeu(eu1.aid,false,[...eu1.auras]));
 if(eu1.tr.esferas.length&&eu1.tr.esferas[eu1.tr.esferas.length - 1].v)manda(cena.dur,P.esferas(eu1.aid,0));
@@ -2206,12 +2240,13 @@ const dt=ultimoAte(tr.deita,t);
 r.deitado=dt.v;r.deitou=t - dt.t;
 r.anim=an&&t<an.t + an.dur?an:null;
 r.look=look?look.v:null;
-r.opcao=ultimoAte(tr.opcao,t).v;
+r.opcao=ultimoAte(tr.opcao,t).v;r.tam=ultimoAte(tr.tam,t).v;
 const mob=vigente(tr.mob,t),cj=ultimoAte(tr.conj,t);
 r.mob=mob?mob.v:0;
 r.conj=cj&&t<cj.t + cj.ms?cj:null;
 return r;
 }
+const noiteEm=(sim,t)=>sim.noite.reduce((k,q)=>Math.max(k,t<q.t?0:Math.min(1,(t - q.t)/ NOITE.muda)- Math.min(1,Math.max(0,(t - q.fim)/ NOITE.muda))),0);
 function cameraEm(proj,sim,t){
 if(proj.gravador.modo==="ator"){
 const tr=sim.trilhas.get(proj.gravador.ator)||sim.trilhas.values().next().value;
@@ -2307,10 +2342,11 @@ arma:q.arma||0,escudo:q.escudo||0,opcao:eu?eu.opcao:OPCAO_SUMIDO,cla:q.cla||"",
 hp:1000,hpMax:1000,sp:100,spMax:100};
 return{registros:abre.concat(regs.map((r)=>[r[0],r[1]])),sessao,dur:T,avisos,cenas};
 }
-return{RELOGIO_BASE,EU_AID,EU_GID,CURAS,moldeSkill,camposSkill,simular,ultimoAte,vigente,posicaoEm,estadoEm,cameraEm,PORTAL,PASSAGEM,fimDasAcoes,entraNoPortal,MARCA,problemas,filmar};
+return{RELOGIO_BASE,EU_AID,EU_GID,CURAS,moldeSkill,camposSkill,simular,ultimoAte,vigente,posicaoEm,estadoEm,noiteEm,cameraEm,PORTAL,PASSAGEM,fimDasAcoes,entraNoPortal,MARCA,problemas,filmar};
 })();
 const m_dados=(()=>{
-const CHEGOU={},ESPERA={},VERSAO="71409b18bd";
+const{NOITE}=m_eventos;
+const CHEGOU={},ESPERA={},VERSAO="704ed3f7e9";
 function recebeDados(nome,valor){
 CHEGOU[nome]=LER_DADOS[nome]?LER_DADOS[nome](valor):valor;
 if(ESPERA[nome])ESPERA[nome].ok(CHEGOU[nome]);
@@ -2365,6 +2401,7 @@ const emotes=tabela(b.emotes,(p)=>({id:+p[0],nome:p[1]})).filter((x)=>x.id!==34)
 const chapeu=tabela(b.chapeu,(p)=>({id:+p[0],nome:p[1],arquivo:p[2],pos:+p[3],posx:+p[4],atras:!!p[5],numero:num(p[6]),visto:num(p[7])}));
 const efeitos=[],clima=[];
 for(const[grupo,lst]of b.efeitos)for(const[id,nome,dura]of lst)(grupo==="clima"?clima:efeitos).push({id,nome,grupo,dura});
+clima.unshift({id:NOITE.n,nome:"Noite",grupo:"clima",dura:0});
 return{grupos:b.grupos,classes,classe:porId(classes),mapas,mapa:porId(mapas),emotes,emote:porId(emotes),chapeu,
 chapeuId:porId(chapeu),efeitos,clima,efeito:porId(efeitos.concat(clima)),armaSprite:b.armaSprite,armaBase:b.armaBase,
 armaNome:b.armaNome,cabelos:b.cabelos,coresCabelo:b.coresCabelo};
@@ -2970,8 +3007,8 @@ chao:[V + `
 layout(location=0) in vec3 aPos; layout(location=1) in vec2 aUv; layout(location=2) in vec2 aLuz; layout(location=3) in vec4 aCor;
 uniform mat4 uM; out vec2 vUv; out vec2 vLuz; out vec4 vCor; out vec2 vCel; out float vFundo;
 void main() { gl_Position = uM * vec4(aPos, 1.0); vFundo = gl_Position.w; vUv = aUv; vLuz = aLuz; vCor = aCor; vCel = vec2(aPos.x, -aPos.z); }`,
-F + `in vec2 vUv; in vec2 vLuz; in vec4 vCor; in vec2 vCel; uniform sampler2D uTex; uniform sampler2D uLuz;` + NEBLINA + CELULAS + `
-void main() { vec4 t = texture(uTex, vUv); if (t.a < 0.5) discard; vec4 l = texture(uLuz, vLuz); sai = vec4(celulas(nevoa(min(t.rgb * vCor.rgb * l.a + l.rgb, 1.0)), vCel), 1.0); }`],
+F + `in vec2 vUv; in vec2 vLuz; in vec4 vCor; in vec2 vCel; uniform sampler2D uTex; uniform sampler2D uLuz; uniform vec3 uAr;` + NEBLINA + CELULAS + `
+void main() { vec4 t = texture(uTex, vUv); if (t.a < 0.5) discard; vec4 l = texture(uLuz, vLuz); sai = vec4(celulas(nevoa(min(t.rgb * vCor.rgb * uAr * l.a + l.rgb, 1.0)), vCel), 1.0); }`],
 modelo:[V + `
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec2 aUv;
 layout(location=3) in vec4 i0; layout(location=4) in vec4 i1; layout(location=5) in vec4 i2;
@@ -2980,8 +3017,8 @@ void main() {
   vec4 p = vec4(aPos, 1.0); gl_Position = uM * vec4(dot(i0, p), dot(i1, p), dot(i2, p), 1.0); vFundo = gl_Position.w;
   vec3 n = normalize(vec3(dot(i0.xyz, aNor), dot(i1.xyz, aNor), dot(i2.xyz, aNor)));   // peça espelhada recebe a mesma luz (visto na ponte de Geffen)
   vUv = aUv; vCor = min(uAmb + uDif * max(dot(n, uSol), 0.0), 1.0);
-}`,F + `in vec2 vUv; in vec3 vCor; uniform sampler2D uTex; uniform float uCorte;
-` + NEBLINA + `void main() { vec4 t = texture(uTex, vUv); if (t.a < uCorte) discard; sai = vec4(nevoa(t.rgb * vCor), t.a); }`],
+}`,F + `in vec2 vUv; in vec3 vCor; uniform sampler2D uTex; uniform float uCorte; uniform vec3 uAr;
+` + NEBLINA + `void main() { vec4 t = texture(uTex, vUv); if (t.a < uCorte) discard; sai = vec4(nevoa(t.rgb * vCor * uAr), t.a); }`],
 agua:[V + `layout(location=0) in vec3 aPos; uniform mat4 uM; uniform float uT, uOnda; out vec2 vUv; out float vFundo;
 void main() { vec3 p = aPos; p.y += sin(uT + (p.x - p.z) * 0.45) * uOnda; gl_Position = uM * vec4(p, 1.0); vFundo = gl_Position.w; vUv = vec2(aPos.x, -aPos.z) / 10.0; }`,
 F + `in vec2 vUv; uniform sampler2D uTex; uniform float uAlfa;
@@ -3098,7 +3135,7 @@ m.chao.push({v,n:ind.length,t:ind.BYTES_PER_ELEMENT===2?gl.UNSIGNED_SHORT:gl.UNS
 };
 m.livre=this._textura(g.w,g.h,g.livre?g.livre.map((x)=>x*255):new Uint8Array(g.w*g.h).fill(255),{um:true,perto:true});m.texs.push(m.livre);
 if(d&&d.malhas){
-m.luz=this._textura(d.luz.w,d.luz.h,d.luz.px);m.texs.push(m.luz);m.sol=d.sol;
+m.luz=this._textura(d.luz.w,d.luz.h,d.luz.px);m.texs.push(m.luz);m.sol=d.sol;m.tinge=d.tinge;
 for(const q of d.malhas)chao(q.verts,q.ind,"data\\texture\\" + q.tex);
 for(const q of d.modelos){
 const v=vao();buf(gl.ARRAY_BUFFER,q.verts);
@@ -3117,6 +3154,16 @@ m.liso=true;
 gl.bindVertexArray(null);
 this.mapa=m;
 }
+corEm(x,y){
+const q=this.mapa&&this.mapa.tinge;
+if(!q)return[1,1,1];
+const u=(x + 0.5)/ 2 - 0.5,v=(y + 0.5)/ 2 - 0.5,x0=Math.floor(u),y0=Math.floor(v),fx=u - x0,fy=v - y0,out=[0,0,0];
+for(let j=0;j<2;j++)for(let i=0;i<2;i++){
+const o=(Math.max(0,Math.min(q.h - 1,y0 + j))*q.w + Math.max(0,Math.min(q.w - 1,x0 + i)))*3,k=((i?fx:1 - fx)*(j?fy:1 - fy))/ 255;
+for(let c=0;c<3;c++)out[c]+=q.px[o + c]*k;
+}
+return out;
+}
 tamanho(w,h){if(this.canvas.width!==w||this.canvas.height!==h){this.canvas.width=w;this.canvas.height=h;}}
 fundo(M,o){
 const gl=this.gl,m=this.mapa,P=this.prog,tex=(u,t)=>{gl.activeTexture(gl.TEXTURE0 + u);gl.bindTexture(gl.TEXTURE_2D,t);};
@@ -3128,13 +3175,14 @@ const nuvens=(u)=>{gl.uniform4fv(u.uTinta,o.tinta||[0,0,0,0]);gl.uniform3f(u.uNu
 if(o.tinta){gl.useProgram(P.vazio.p);nuvens(P.vazio.u);gl.uniform3fv(P.vazio.u.uFundo,o.cor);gl.depthMask(false);gl.drawArrays(gl.TRIANGLES,0,3);gl.depthMask(true);}
 if(!m)return;
 const nb=o.neblina,nevoa=(u)=>{gl.uniform2f(u.uNeb,nb?nb.de:0,nb?nb.ate:0);if(nb)gl.uniform3fv(u.uNebCor,nb.cor);};
-gl.useProgram(P.chao.p);nevoa(P.chao.u);
+const ar=(m.sol?m.sol.ar:[1,1,1]).map((v,i)=>v*(o.luz?o.luz[i]:1));
+gl.useProgram(P.chao.p);nevoa(P.chao.u);gl.uniform3fv(P.chao.u.uAr,ar);
 gl.uniformMatrix4fv(P.chao.u.uM,false,M);gl.uniform1i(P.chao.u.uTex,0);gl.uniform1i(P.chao.u.uLuz,1);gl.uniform1i(P.chao.u.uLivre,2);
 gl.uniform1f(P.chao.u.uGrade,m.liso?1:o.grade||0);gl.uniform2f(P.chao.u.uTam,m.w,m.h);
 tex(2,m.livre);tex(1,m.luz||this.neutra);
 for(const c of m.chao){tex(0,c.tex?this._texMapa(c.tex).tex||this.cinza:this.branco);gl.bindVertexArray(c.v);gl.drawElements(gl.TRIANGLES,c.n,c.t,0);}
 if(m.modelos.length&&o.modelos!==false){
-gl.useProgram(P.modelo.p);nevoa(P.modelo.u);
+gl.useProgram(P.modelo.p);nevoa(P.modelo.u);gl.uniform3fv(P.modelo.u.uAr,ar);
 const u=P.modelo.u;
 gl.uniformMatrix4fv(u.uM,false,M);gl.uniform1i(u.uTex,0);gl.uniform3fv(u.uSol,m.sol.dir);gl.uniform3fv(u.uAmb,m.sol.amb);gl.uniform3fv(u.uDif,m.sol.dif);gl.uniform1f(u.uCorte,0.5);
 const finas=[];
@@ -3474,8 +3522,8 @@ const{jaTem,aoChegar}=m_dados;
 const{Cena3D,perspectiva,olhar,vezes}=m_cena3d;
 const{Estoque,desenhaPersonagem,desenhaBicho,desenhaSolto,desenhaAura,acaoEmocao,acaoIcone,EMOCOES,PARADO,ANDANDO,SENTADO,PEGANDO,ATACANDO,FERIDO,CAIDO,CONJURANDO,fimDaConjuracao}=m_bonecos;
 const{altura,anda,lerGat,mapaLivre,olharDoMapa,DX,DY}=m_mapa;
-const{estadoEm,posicaoEm,cameraEm,ultimoAte,vigente}=m_roteiro;
-const{FOGOS}=m_eventos;
+const{estadoEm,posicaoEm,cameraEm,noiteEm,ultimoAte,vigente}=m_roteiro;
+const{FOGOS,NOITE}=m_eventos;
 const ABERTURA=15,PX_CELULA=35,RAD=Math.PI / 180;
 const FONTE="'Segoe UI', system-ui, -apple-system, Roboto, sans-serif";
 const LETRA_JOGO="Verdana, 'DejaVu Sans', " + FONTE;
@@ -3608,8 +3656,8 @@ if(sim&&this.cam.filme){
 const g=ultimoAte(sim.angulo,t);
 if(g){this.cam.dist=g.dist;this.cam.giro=g.giro;this.cam.alt=g.alt;}
 }
-const M=this._matriz(),tinta=this._tinta(sim,t);
-if(this.g3&&!this.g3.perdido){this.g3.tamanho(W,H);this.g3.fundo(M,{cor:[0.09,0.1,0.11],tinta:tinta&&tinta.cor,buracos:tinta&&tinta.buracos,neblina:this._neblina(),grade:this.op.grade,modelos:this.op.modelos,t});this.g3.comecaQuads();}
+const M=this._matriz(),tinta=this._tinta(sim,t),noite=sim&&sim.mapa.nome===this.nome?noiteEm(sim,t):0;
+if(this.g3&&!this.g3.perdido){this.g3.tamanho(W,H);this.g3.fundo(M,{cor:[0.09,0.1,0.11],luz:noite?NOITE.luz.map((v)=>1 -(1 - v)*noite):null,tinta:tinta&&tinta.cor,buracos:tinta&&tinta.buracos,neblina:this._neblina(),grade:this.op.grade,modelos:this.op.modelos,t});this.g3.comecaQuads();}
 this.caixas.clear();
 if(!sim||sim.mapa.nome!==this.nome){if(this.g3)this.g3.terminaQuads(this.op.suave);return;}
 this._chaoSkills(x,sim,t);
@@ -3642,6 +3690,7 @@ let feito=false;
 if(this.g3&&jogo.ligado){
 let cor=[1,1,1,f.alfa];
 for(const st of tr.status)if(st.cond&&TINTAS[st.cond]&&st.t<=t&&st.fim>t)cor=[...TINTAS[st.cond].slice(0,3),f.alfa];
+const luz=this.g3.corEm(e.x,e.y);cor=cor.map((v,i)=>(i<3?v*luz[i]:v));
 const lugar={x:(p[0]/ this.L)*2 - 1,y:1 -(p[1]/ this.A)*2,z:p[3],ex:(s*2)/ this.L,ey:(s*2)/ this.A,cor},dir=this._dirTela(e.dir);
 const pc=a.tipo==="pc"&&!e.mob,g=gestoDe(tr,e,t,dir);
 const sombra=this.g3.pincel({...lugar,cor:[1,1,1,0.45*f.alfa]});
@@ -3655,7 +3704,7 @@ if(ef)desenhaAura(ef,i,t,this.g3.pincelLuz(lugar));
 }
 };
 pinta(true);
-const pincel=this.g3.pincel({...lugar,caixa});
+const pincel=this.g3.pincel({...lugar,ex:lugar.ex*e.tam,ey:lugar.ey*e.tam,caixa});
 if(pc)feito=desenhaPersonagem(this.est,e.look,e.opcao,g,pincel);
 else{
 const b=this._bicho(a,e.mob);
@@ -3667,9 +3716,9 @@ const emo=ultimoAte(tr.emote,t),ic=vigente(tr.icone,t),alto={...lugar,y:lugar.y 
 if(emo&&t - emo.t<2200)desenhaSolto(this.est,EMOCOES,acaoEmocao(emo.n),t - emo.t,this.g3.pincel(alto),true);
 else if(ic)desenhaSolto(this.est,EMOCOES,acaoIcone(ic.n),t - ic.t,this.g3.pincel(alto));
 }
-if(!feito)this._boneco(this.x,a,p,s,f.alfa,e);
+if(!feito)this._boneco(this.x,a,p,s*e.tam,f.alfa,e);
 f.topo=Math.min(-60,caixa[1]);
-this.caixas.set(f.id,[p[0]+ Math.min(-14,caixa[0])*s,p[1]+ caixa[1]*s,p[0]+ Math.max(14,caixa[2])*s,p[1]+ Math.max(6,caixa[3])*s]);
+const k=s*e.tam;this.caixas.set(f.id,[p[0]+ Math.min(-14,caixa[0])*k,p[1]+ caixa[1]*k,p[0]+ Math.max(14,caixa[2])*k,p[1]+ Math.max(6,caixa[3])*k]);
 }
 _bicho(a,mob){
 const ms=jaTem("monstros"),ns=jaTem("npcs");
@@ -3803,18 +3852,19 @@ const p=this.projeta(c.x,c.y + c.raio + 0.5);this._texto(x,c.nome,p[0],p[1]- 6,{
 }
 }
 _portal(x,c,t){
-const k=Math.min(1,(t - c.t)/ 350,(c.fim - t)/ 350),p=this.projeta(c.x,c.y),r=p[2]*1.05,g=x.createRadialGradient(0,0,0,0,0,r);
-g.addColorStop(0,"rgba(205,235,255," + 0.85*k + ")");g.addColorStop(0.5,"rgba(90,165,255," + 0.5*k + ")");g.addColorStop(1,"rgba(60,120,255,0)");
-x.save();x.translate(p[0],p[1]);x.scale(1,0.62);x.fillStyle=g;x.beginPath();x.arc(0,0,r,0,7);x.fill();x.restore();
-for(let i=0;i<5;i++){
-const f=(t / 1500 + i / 5)%1,raio=0.42 + f*0.5,gira=t / 500 + i*1.3;
-x.beginPath();
-for(let j=0;j<=30;j++){const a=(j / 30)*2*Math.PI,o=1 + 0.05*Math.sin(a*3 + gira),q=this.projeta(c.x + Math.cos(a)*raio*o,c.y + Math.sin(a)*raio*o,f*1.5);if(j)x.lineTo(q[0],q[1]);else x.moveTo(q[0],q[1]);}
-const v=Math.sin(Math.PI*Math.min(1,f*1.15 + 0.12))*k;
-x.strokeStyle="rgba(70,140,255," + 0.5*v + ")";x.lineWidth=p[2]*0.2;x.stroke();
-x.strokeStyle="rgba(215,238,255," + 0.85*v + ")";x.lineWidth=Math.max(1,p[2]*0.05);x.stroke();
+const k=Math.min(1,(t - c.t)/ 350,(c.fim - t)/ 350),p=this.projeta(c.x,c.y),grande=!!c.skill,R=grande?2.15:1.15,N=3,volta=(t - c.t)/(grande?1400:2600);
+const roda=(raio,dente)=>{x.beginPath();for(let j=0;j<=44;j++){const a=(j / 44)*2*Math.PI,o=raio*(1 + dente*(Math.sin(a*7 + t / 190)+ Math.sin(a*11 - t / 260))/ 2),q=this.projeta(c.x + Math.cos(a)*o,c.y + Math.sin(a)*o,0.05);if(j)x.lineTo(q[0],q[1]);else x.moveTo(q[0],q[1]);}x.closePath();};
+x.save();x.globalCompositeOperation="lighter";x.lineJoin="round";
+for(let i=0;i<N;i++){
+const f=(volta + i / N)%1;if(volta + i / N<1&&i&&volta<i / N)continue;
+const raio=0.2 + f*(R - 0.2),v=Math.min(1,f*5)*Math.min(1,(1 - f)*3)*k,w=p[2]*(0.12 + 0.3*f);
+roda(raio,0.05);x.strokeStyle="rgba(170,120,255," + 0.28*v + ")";x.lineWidth=w*2.6;x.stroke();
+x.strokeStyle="rgba(225,205,255," + 0.45*v + ")";x.lineWidth=w*1.5;x.stroke();
+x.strokeStyle="rgba(255,255,255," +(grande?0.95:0.75)*v + ")";x.lineWidth=w*0.7;x.stroke();
 }
-if(this.op.nomes)this._texto(x,"Portal",p[0],p[1]+ r*0.62 + 12,{tam:11,cor:"#bfe0ff"});
+roda(R,0.02);x.strokeStyle="rgba(190,160,255," + 0.35*k + ")";x.lineWidth=p[2]*0.14;x.stroke();
+x.restore();
+if(this.op.nomes)this._texto(x,"Portal",p[0],p[1]+ p[2]*R*0.7 + 12,{tam:11,cor:"#e2d4ff"});
 }
 _icone(res){
 if(!res||!jogo.ligado)return null;
@@ -4394,7 +4444,7 @@ return{figura,retrato,iconeSkill,listaBusca,escolher,escolheMonstro,escolheNpc,e
 const m_campos=(()=>{
 const{ed}=m_editor;
 const{el,icone,botao,troca,aviso,milhar,lerNumero}=m_ui;
-const{TIPOS,CLIMA_VISTO,FOGOS,CONDICOES,ICONES,NIVEIS,SUMICOS}=m_eventos;
+const{TIPOS,CLIMA_VISTO,FOGOS,NOITE,CONDICOES,ICONES,NIVEIS,SUMICOS}=m_eventos;
 const{dados,jaTem}=m_dados;
 const{camposSkill,moldeSkill,CURAS}=m_roteiro;
 const{foraDoCp1252}=m_rrf;
@@ -4479,7 +4529,7 @@ if(c.id==="atinge"&&!mol.bate)continue;
 switch(c.tipo){
 case "celula":linha(c.nome,campoCelula(e.p,o,(x,y,r)=>{ed.muda(()=>{e.p.x=x;e.p.y=y;},{origem:"form"});ed.cabeNaCena(e.id);if(r)refaz();}));break;
 case "passo":linha(c.nome,campoEscolha(v,PASSOS[v]?PASSOS:{...PASSOS,[v]:v + " ms por célula"},{nome:c.nome,num:true},(x)=>muda(c.id,x)));break;
-case "escolha":linha(c.nome,campoEscolha(v,c.de,c,(x)=>muda(c.id,x,{refaz:e.tipo==="skill"})));break;
+case "escolha":linha(c.nome,campoEscolha(v,c.de,c,(x)=>muda(c.id,x,{refaz:e.tipo==="skill"})));if(e.tipo==="tamanho"&&ed.proj.gravador.modo==="ator"&&e.a===ed.proj.gravador.ator)linhas.push(el("p.nota",null,"Em quem grava o replay, o tamanho ainda não foi visto no jogo (teste). Nos outros funciona."));break;
 case "direcao":linha(c.nome,campoDirecao(v,c.nome,(x)=>muda(c.id,x)));break;
 case "longo":linha(c.nome,campoTexto(v,{longo:true,nome:c.nome,dica:e.tipo==="falar"?"O que " +((ed.ator_(e.a)||{}).nome||"")+ " diz?":""},(x)=>muda(c.id,x)),true);break;
 case "texto":linha(c.nome,campoTexto(v,{nome:c.nome,max:70,dica:c.dica},(x)=>muda(c.id,x)),true);break;
@@ -4509,7 +4559,7 @@ case "status":linha(c.nome,botaoEscolha(icone("fx"),nomeDe("status",v,"Status " 
 case "som":linha(c.nome,el("span.junto",null,botaoEscolha(icone("som"),String(v).replace(/\.wav$/,""),async()=>{const x=await escolheSom(v);if(x)muda(c.id,x.id,{refaz:true});}),jogo.ligado?botao("toca","Ouvir",()=>tocaSom(v).catch((x)=>aviso(x.message,{erro:true}))):null),true);break;
 case "musica":linha(c.nome,botaoEscolha(icone("som"),"Música " + v,async()=>{const x=await escolheMusica(v);if(x)muda(c.id,x.id,{refaz:true});}),true);break;
 case "ilustracao":linha(c.nome,botaoEscolha(jogo.ligado?figura(()=>ilustracaoDoJogo(v),34,44):icone("boneco"),String(v).replace(/\.bmp$/,""),async()=>{const x=await escolheIlustracao(v);if(x)muda(c.id,x.id,{refaz:true});}),true);break;
-case "clima":{const b=jaTem("base");const de=Object.fromEntries((b?b.clima:[]).map((q)=>[q.id,q.nome +(CLIMA_VISTO.has(q.id)?"":" (teste)")]));if(!de[v])de[v]="Clima " + v + " (o jogo não mostra)";linha(c.nome,campoEscolha(v,de,{nome:c.nome,num:true},(x)=>muda(c.id,x,{refaz:true})),true);if(e.tipo==="tiraClima")break;if(v===FOGOS.n)linhas.push(el("p.nota",null,NOTA_FOGOS + " Repetem até o fim da cena."));linhas.push(el("p.nota",null,"Um clima se junta ao que já está no ar; a ação Parar clima ou a troca de cena limpa o ar."));break;}
+case "clima":{const b=jaTem("base");const de=Object.fromEntries((b?b.clima:[]).map((q)=>[q.id,q.nome +(CLIMA_VISTO.has(q.id)?"":" (teste)")]));if(!de[v])de[v]="Clima " + v + " (o jogo não mostra)";linha(c.nome,campoEscolha(v,de,{nome:c.nome,num:true},(x)=>muda(c.id,x,{refaz:true})),true);if(e.tipo==="tiraClima")break;if(v===NOITE.n)linhas.push(el("p.nota",null,"Escurecem o chão e as construções. As pessoas, a água e os efeitos continuam claros. No começo da cena (0 s), ela já abre de noite."));if(v===FOGOS.n)linhas.push(el("p.nota",null,NOTA_FOGOS + " Repetem até o fim da cena."));linhas.push(el("p.nota",null,"Um clima se junta ao que já está no ar; a ação Parar clima ou a troca de cena limpa o ar."));break;}
 case "look":linha(c.nome,botaoEscolha(icone("look"),Object.keys(v||{}).length?resumoLook(v):"Escolher o que muda…",async()=>{const a=ed.ator_(e.a),novo=await ajuste.look(a,v||{});if(novo)muda(c.id,novo,{refaz:true});}),true);break;
 case "paginas":{
 const lst=el("div.paginas"),ps=v&&v.length?v.slice():[""];
@@ -4557,6 +4607,7 @@ case "pegar":return r("Pega o item","pega o item do chão");
 case "visual":return r("Troca " + resumoLook(p.look||{}),"troca " + resumoLook(p.look||{}),!Object.keys(p.look||{}).length);
 case "montaria":return r(p.sim?"Monta":"Desmonta",p.sim?"monta":"desce da montaria");
 case "transformar":return r("Vira " + nomeDe("monstros",p.mob,"monstro"),"vira " + nomeDe("monstros",p.mob,"o monstro " + p.mob));
+case "tamanho":return r({gigante:"Gigante",pequeno:"Pequeno"}[p.v]||"Tamanho normal",{gigante:"fica gigante",pequeno:"fica pequeno"}[p.v]||"volta ao tamanho normal");
 case "aura":{const a=b&&b.chapeuId.get(p.n);return r(a?a.nome:"Aura",(p.sim?"liga a aura ":"desliga a aura ")+(a?a.nome:p.n));}
 case "efeito":{const f=b&&b.efeito.get(p.n);return r(f?f.nome:"Efeito " + p.n,"ganha o efeito " +(f?f.nome:p.n));}
 case "tiraEfeito":{const f=b&&b.efeito.get(p.n);return r("Tira " +(f?f.nome:"efeito " + p.n),"perde o efeito " +(f?f.nome:p.n),!p.n);}
@@ -5165,6 +5216,7 @@ case "montaria":faz({sim:true});return;
 case "emote":{const x=await escolheEmote();if(x)faz({n:x.id});return;}
 case "item":{const x=await escolheItem(null,true);if(x)faz({item:x.id});return;}
 case "transformar":{const x=await escolheMonstro(null,a.nome + " vira que monstro?");if(x)faz({mob:x.id});return;}
+case "tamanho":faz({v:em&&em.tam!==1?"normal":"gigante"});return;
 case "aura":{const x=await escolheAura(null,a);if(x)faz({n:x.id});return;}
 case "efeito":{const x=await escolheEfeito();if(x)faz({n:x.id});return;}
 case "tiraEfeito":{
@@ -5496,6 +5548,75 @@ const EXEMPLOS=[
 ];
 return{EXEMPLOS};
 })();
+const m_claude=(()=>{
+const{el,icone,janela,aviso}=m_ui;
+const temClaude=!document.documentElement.dataset.claude;
+const EXTENSAO="ragna-movies.mcpb",PEDIDO="Crie um filme no Ragna Movies: duas amigas conversam na praça de Prontera, um bando de Porings invade a praça e elas expulsam todos.";
+const LIGA="claude mcp add --scope user ragna-movies -- node <pasta>/mcp/servidor.mjs";
+const baixar=(rotulo)=>el("a.bt.forte",{href:EXTENSAO,download:EXTENSAO},icone("baixa"),rotulo);
+async function copiar(texto){
+try{await navigator.clipboard.writeText(texto);aviso("Copiado.");}catch{aviso("O navegador não deixou copiar. Selecione o texto e use Ctrl+C.",{erro:true});}
+}
+const copiavel=(texto)=>el("div.copiavel",null,el("span",null,texto),el("button.bt.mini",{onclick:()=>copiar(texto)},icone("copia",14),"Copiar"));
+const alvo=(i,...f)=>el("span.tela-alvo",null,...f,i?el("i.tela-n",null,i):null),linha=(t)=>el("span.tela-linha",null,t);
+const tela=(nome,...f)=>el("figure.tela",{role:"img","aria-label":nome},...f);
+const TELAS={
+arquivo:()=>tela("O arquivo ragna-movies.mcpb na pasta Downloads",el("div.tela-centro",null,el("span.tela-arq",null,icone("filme",22),"ragna-movies.mcpb"),el("small",null,"Pasta Downloads"))),
+menu:()=>tela("No Claude, seu nome fica embaixo à esquerda e abre um menu com Configurações",
+el("div.tela-lado",null,linha("Nova conversa"),linha("Conversas"),el("span.estica"),el("div.tela-menu",null,alvo(2,"Configurações"),linha("Ajuda")),alvo(1,el("b.tela-foto"),"Seu nome")),el("div.tela-meio",null,el("small",null,"Janela do Claude"))),
+ajustes:()=>tela("Nas Configurações, entre em Aplicativo para desktop e, na linha Extensões, clique em Gerenciar",
+el("div.tela-lado",null,linha("Conta"),linha("Conectores"),alvo(1,"Aplicativo para desktop")),el("div.tela-meio.topo",null,el("b",null,"Aplicativo para desktop"),el("div.tela-item",null,"Extensões",alvo(2,"Gerenciar")))),
+solta:()=>tela("Arraste o arquivo da pasta Downloads para a tela de Extensões",
+el("div.tela-centro",null,el("b",null,"Extensões"),el("small",null,"Arraste arquivos .MCPB ou .DXT aqui para instalar"),el("span.tela-arq.voa",null,icone("filme",18),"ragna-movies.mcpb"),el("span.tela-botao",null,"Configurações avançadas"))),
+instala:()=>tela("A tela de instalação: o botão Instalar e, embaixo, um alerta vermelho",el("div.tela-ficha",null,
+el("div.tela-item",null,el("span.tela-nome",null,icone("filme",20),el("b",null,"Ragna Movies")),alvo(0,"Instalar")),
+el("div.tela-alerta",null,el("i",null,"!"),el("small",null,"A instalação concederá a esta extensão acesso a tudo no seu computador…")),el("small",null,"Conte a história em palavras…"))),
+};
+const passo=(titulo,desenho,...texto)=>el("li",null,el("div",null,el("b",null,titulo),...texto),TELAS[desenho]?TELAS[desenho]():null);
+const duvida=(pergunta,...resposta)=>el("details",null,el("summary",null,pergunta),el("div",null,...resposta));
+const acesso=()=>{const d=duvida("O alerta vermelho: o que esta extensão acessa?",
+el("p",null,"O alerta está certo: uma extensão é um programa, e todo programa instalado no computador poderia mexer nele. Por isso, baixe o arquivo só deste site. Esta faz o seguinte:"),
+el("ul",null,el("li",null,el("b",null,"Lê")," o data.grf do Ragnarok e, quando você pede para trazer personagens, os seus replays. Nada do jogo é alterado."),
+el("li",null,el("b",null,"Grava")," os filmes em Documentos\\Ragna Movies e, quando você pede para gravar, o replay pronto na pasta Replay do jogo, sem trocar nenhum que já exista."),
+el("li",null,el("b",null,"Abre")," um Chrome ou Edge escondido, sem os seus dados, para desenhar as imagens das cenas, e o seu navegador quando você pede para ver o filme no editor."),
+el("li",null,el("b",null,"Não envia")," nada para a internet por conta própria. O que ela responde, como as imagens das cenas, entra na sua conversa com o Claude.")),
+el("p",null,"O código vai aberto dentro do arquivo, que é um zip com outro nome. E, se preferir não instalar, o editor deste site faz tudo à mão."));d.classList.add("acesso");return d;};
+function comClaude(){
+const j=janela({titulo:"Criar com o Claude",classe:"tutorial",pe:[el("span.nota",null,"Este passo a passo também abre pelo endereço do site com #claude no fim."),el("button.bt",{onclick:()=>j.fecha()},"Fechar"),baixar("Baixar a extensão")]},
+el("p",null,"Conte a história em palavras e o Claude monta o filme: mapa, elenco, roupas, falas, lutas e tempo de cada coisa. Depois você assiste no jogo ou ajusta aqui no editor."),
+el("p.precisa",null,icone("tela"),el("span",null,el("b",null,"Precisa do aplicativo do Claude")," para Windows ou Mac, com a sua conta. No claude.ai aberto no navegador e no celular não funciona, porque a extensão usa o jogo instalado no computador. ",el("a",{href:"https://claude.com/download",target:"_blank",rel:"noopener"},"Baixar o aplicativo"),".")),
+el("ol.tutorial",null,
+passo("Baixe a extensão","arquivo",el("p",null,"Clique no botão amarelo embaixo. O arquivo vai para a pasta Downloads."),
+el("p.nota",null,"Não anexe o arquivo numa conversa: o Claude recusa. No Windows, abrir com dois cliques também pode não funcionar. Ele entra pelas Configurações, como nos próximos passos.")),
+passo("Abra as Configurações do Claude","menu",el("p",null,"No aplicativo, clique no seu nome, embaixo à esquerda, e depois em ",el("b",null,"Configurações"),".")),
+passo("Entre em Extensões","ajustes",el("p",null,"Na coluna da esquerda, clique em ",el("b",null,"Aplicativo para desktop"),". Na linha ",el("b",null,"Extensões"),", clique em ",el("b",null,"Gerenciar"),"."),
+el("p.nota",null,"Se a coluna já mostrar Extensões, entre direto nela. Em inglês: Settings, Desktop app, Extensions, Manage.")),
+passo("Arraste o arquivo para essa tela","solta",el("p",null,"Abra a pasta Downloads ao lado do Claude, arraste o ",el("b",null,EXTENSAO)," e solte em cima da tela de Extensões."),
+el("p.nota",null,"Sem arrastar: clique em Configurações avançadas, depois em Instalar extensão, e escolha o arquivo.")),
+passo("Confirme a instalação","instala",el("p",null,"Clique em ",el("b",null,"Instalar")," e confirme. Aparece um alerta vermelho sobre acesso ao computador: o Claude mostra o mesmo para toda extensão instalada por arquivo. Leia ",el("a",{href:"#",onclick:(e)=>{e.preventDefault();const d=j.caixa.querySelector(".acesso");d.open=true;d.scrollIntoView({block:"center"});}},"o que esta acessa")," antes de decidir."),
+el("p",null,"Se ele pedir a pasta do Ragnarok ou a dos filmes, pode deixar em branco. No fim, confira se a chave do Ragna Movies está ligada.")),
+passo("Peça o filme",null,el("p",null,"Comece uma conversa nova no aplicativo e descreva o que quer. Por exemplo:"),copiavel(PEDIDO),
+el("p.nota",null,"Na primeira vez, o Claude pede permissão para usar o Ragna Movies. Com Sempre permitir, ele não pergunta de novo a cada passo."))),
+el("h3",null,"Se algo não funcionar"),
+el("div.duvidas",null,
+acesso(),
+duvida("O Claude recusou o arquivo",el("p",null,"Isso acontece quando ele é anexado numa conversa. Faça os passos 2 a 4: o arquivo precisa ser solto na tela de Extensões.")),
+duvida("O Windows perguntou com que programa abrir",el("p",null,"Feche essa pergunta e siga os passos 2 a 4.")),
+duvida("Não acho Extensões nas Configurações",el("p",null,"Confira se você está no aplicativo instalado, e não no site, e se ele está atualizado. Em conta de empresa, o administrador pode ter bloqueado as extensões.")),
+duvida("Instalei, mas o Claude diz que não conhece o Ragna Movies",el("p",null,"Veja em Extensões se a chave dele está ligada e comece uma conversa nova. Se continuar, saia do Claude por completo (botão direito no ícone perto do relógio) e abra de novo.")),
+duvida("O Claude não achou o meu Ragnarok",el("p",null,"Em Extensões, abra as configurações do Ragna Movies e escolha a pasta em que está o data.grf. Costuma ser C:\\Gravity\\Ragnarok.")),
+duvida("Saiu uma versão nova da extensão",el("p",null,"Baixe o arquivo de novo e repita os passos 2 a 5. Os seus filmes não se perdem.")),
+duvida("Uso o Claude Code no terminal",el("p",null,"Descompacte o arquivo (é um zip com outro nome) numa pasta que vá ficar no lugar e rode o comando abaixo, trocando <pasta> pelo caminho dela. Precisa do Node 18 ou mais novo."),copiavel(LIGA))),
+el("p.nota",null,"A extensão roda no seu computador e só lê o jogo. Para conferir o resultado, o Claude pede imagens das cenas, e elas entram na conversa com ele. Os filmes ficam em Documentos\\Ragna Movies, no mesmo formato que este editor abre e salva."));
+return j;
+}
+function claudeDoEndereco(){
+if(location.hash!=="#claude"||!temClaude)return false;
+try{history.replaceState(null,"",location.pathname + location.search);}catch{location.hash="";}
+comClaude();return true;
+}
+return{temClaude,comClaude,claudeDoEndereco};
+})();
 const m_app=(()=>{
 const{ed,projetosRecentes,esqueceProjeto}=m_editor;
 const{el,icone,botao,troca,menu,janela,aviso,confirma,temJanela,relogio,baixa,guardaLocal,leLocal,plural}=m_ui;
@@ -5513,6 +5634,7 @@ const{figura,escolheMapa}=m_escolher;
 const{trazDeReplay,pedeArquivo}=m_importar;
 const{criaPersonagem}=m_aparencia;
 const{EXEMPLOS}=m_exemplos;
+const{temClaude,comClaude,claudeDoEndereco}=m_claude;
 globalThis.CLAQUETE_DADOS=recebeDados;
 ligaAparencia(lookDaAcao);
 const podeGuardar=typeof window.showDirectoryPicker==="function";
@@ -5622,16 +5744,6 @@ jogo.ligado?null:el("p.nota",null,"Com o data.grf do seu jogo (pasta C:\\Gravity
 el("h3",null,"Ou comece de um exemplo"),
 el("div.exemplos",null,EXEMPLOS.map((x)=>el("button.exemplo",{onclick:()=>ed.abre(lerProjeto(JSON.stringify(x.faz())))},jogo.ligado?figura(()=>miniMapa(x.mapa),64,64):icone("filme",24),el("span",null,el("b",null,x.nome),el("small",null,x.dica))))),
 rec.length?[el("h3",null,"Filmes recentes"),el("div.recentes",null,rec.slice(0,6).map((r)=>cartaoRecente(r,inicio)))]:null));
-}
-const temClaude=!document.documentElement.dataset.claude,EXTENSAO="ragna-movies.mcpb";
-function comClaude(){
-const j=janela({titulo:"Criar com o Claude",classe:"media",pe:[el("span.estica"),el("button.bt",{onclick:()=>j.fecha()},"Fechar"),el("a.bt.forte",{href:EXTENSAO,download:EXTENSAO},icone("baixa"),"Baixar a extensão")]},
-el("p",null,"Conte a história em palavras e o Claude monta o filme: mapa, elenco, roupas, falas, lutas e tempo de cada coisa. Depois você assiste no jogo ou ajusta aqui no editor."),
-el("ol.passos",null,
-el("li",null,el("b",null,"Baixe a extensão")," pelo botão aqui embaixo."),
-el("li",null,el("b",null,"Abra o arquivo com o aplicativo do Claude")," para Windows ou Mac e confirme a instalação. Se ele não abrir sozinho, vá em Configurações > Extensões > Configurações avançadas > Instalar extensão."),
-el("li",null,el("b",null,"Peça o filme numa conversa.")," Por exemplo: ",el("q",null,"Crie um filme no Ragna Movies: duas amigas conversam na praça de Prontera, um bando de Porings invade a praça e elas expulsam todos."))),
-el("p.nota",null,"A extensão roda no seu computador e usa o seu jogo instalado. Para conferir o resultado, o Claude pede imagens das cenas, e elas entram na conversa com ele. Os filmes ficam em Documentos\\Ragna Movies, no mesmo formato que este editor abre e salva."));
 }
 const cartaoRecente=(r,depois,fecha)=>el("div.recente",null,el("button",{onclick:()=>{try{const p=lerProjeto(r.txt);if(fecha)fecha();ed.abre(p);}catch(e){aviso(e.message,{erro:true});}}},el("b",null,r.nome||"Sem nome"),el("small",null,new Date(r.quando).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})+ " · " + plural(r.cenas,"cena","cenas")+ " · " + r.elenco + " no elenco")),
 botao("lixo","Esquecer este filme",async()=>{if(await confirma("Esquecer “" +(r.nome||"Sem nome")+ "”?","Ele sai da lista de recentes deste navegador e não dá para recuperar, a não ser que você tenha salvo o arquivo .ragnamovies.","Esquecer",true)){await esqueceProjeto(r.id);depois();}}));
@@ -5765,7 +5877,7 @@ if(r&&JSON.stringify(lerProjeto(r.txt))!==JSON.stringify(p))p.id=novoProjeto().i
 return p;
 }catch(e){console.error(e);aviso("O filme que veio no endereço está incompleto ou quebrado. Abra de novo pelo Claude.",{erro:true});return null;}
 }
-addEventListener("hashchange",async()=>{const p=ed.pronto&&(await filmeDoEndereco());if(p){await ed.abre(p);aviso("“" + p.nome + "” aberto.");}});
+addEventListener("hashchange",async()=>{if(claudeDoEndereco())return;const p=ed.pronto&&(await filmeDoEndereco());if(p){await ed.abre(p);aviso("“" + p.nome + "” aberto.");}});
 ed.quando("cena",()=>{if(!ed.cena)inicio();});
 async function comeca(){
 pintaJogo();pintaTopo();pintaTempo();
@@ -5778,6 +5890,7 @@ if(globalThis.CLAQUETE_GRF)await abreJogo({endereco:globalThis.CLAQUETE_GRF});el
 procurando=false;pintaAviso();
 if(!ed.cena)inicio();
 if(veio)aviso("“" + veio.nome + "” aberto.");
+claudeDoEndereco();
 const calma=globalThis.requestIdleCallback||((f)=>setTimeout(f,300));
 for(const n of["skills","status","monstros","npcs","visuais","itens","capas"]){await dados(n).catch(()=>{});if(["skills","status","npcs","monstros","visuais"].includes(n)){ed.simula();ed.diz("sim");}await new Promise((ok)=>calma(ok,{timeout:600}));}
 ed.pronto=true;
